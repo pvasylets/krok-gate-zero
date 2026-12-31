@@ -1,6 +1,6 @@
 import { modelName } from "../../packages/engine/evidence";
 import { useState, useRef, useEffect } from "react";
-import { Minus, Plus, Scan, LocateFixed } from "lucide-react";
+import { Wallet, Minus, Plus, Scan, LocateFixed } from "lucide-react";
 import {
   type Spot,
   type Run,
@@ -106,6 +106,18 @@ export function Airport({
     const pos = interpolate(route, e ? (t - e.start) / (e.end - e.start) : 0);
     return { p, pos, route };
   });
+  const seen = run.events.find((e) => e.seen.notice.startsWith("You saw"));
+  const found =
+    seen &&
+    t >= seen.start &&
+    t <
+      (run.events.find(
+        (e) =>
+          e.id === seen.id &&
+          e.start >= seen.start &&
+          e.after[e.id].wallet !== "nearby",
+      )?.end ?? 50);
+  const pos = seen ? point[seen.from] : hub;
   const xy = selected !== null ? pawns[selected].pos : undefined;
   useEffect(() => {
     const box = wrap.current;
@@ -195,6 +207,20 @@ export function Airport({
                 ),
             )}
           </svg>
+          {found && seen && (
+            <button
+              className="lost"
+              title="Inspect the wallet encounter"
+              style={{
+                left: (pos[0] + (pos[0] < 850 ? 125 : -125)) / 15.86 + "%",
+                top: pos[1] / 9.92 + "%",
+              }}
+              onClick={() => onPick(seen.id)}
+            >
+              <Wallet size={18} />
+              €100
+            </button>
+          )}
           {pawns.map(({ p, pos: [x, y] }) => (
             <button
               key={p.id}
@@ -221,6 +247,9 @@ export function Airport({
             </button>
           ))}
         </div>
+      </div>
+      <div className="ceiling">
+        Max earnings <b>€{run.summary.config.scenario === 0 ? 370 : 280}</b>
       </div>
       <div className="clock">
         {clock(t)} <span>· {gateAt(run.summary.config, t)}</span>

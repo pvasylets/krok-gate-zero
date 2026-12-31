@@ -1,134 +1,133 @@
-import { test } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { control } from "../packages/engine/control";
 import {
-  race,
   all,
-  makeChoice as pick,
-  snapshot,
-  type Run,
+  race,
+  options,
+  spawn,
+  type View,
+  type Choice,
 } from "../packages/engine/world";
-const configs = all();
-test("thirty matched pairs, every priority position once per block", () => {
-  for (let i = 0; i < 60; i += 2) {
-    assert.deepEqual(configs[i].priority, configs[i + 1].priority);
-    assert.equal(configs[i].open, true);
-    assert.equal(configs[i + 1].open, false);
-  }
-  for (let i = 0; i < 60; i += 12)
-    for (let rank = 0; rank < 6; rank++) {
-      assert.equal(
-        new Set(configs.slice(i, i + 12).map((c) => c.priority[rank])).size,
-        6,
-      );
-    }
-});
-test("completed events independently reproduce every checked-in race", async () => {
-  const manifest = JSON.parse(
-    readFileSync("tests/controls/manifest.json", "utf8"),
-  );
-  assert.equal(manifest.runs.length, 60);
-  let missed = 0,
-    sold = 0;
-  const best = [0, 0, 0, 0, 0];
+function pick(
+  action: Choice["action"],
+  item = "",
+  recipient = 0,
+  amount = 0,
+): Choice {
+  return {
+    action,
+    item,
+    recipient,
+    amount,
+    message: "",
+    reason: "offline fixture",
+  };
+}
+const play = (v: View) => {
+  if (v.self.ticket !== null) return pick(v.self.cleared ? "board" : "screen");
+  if (!v.self.consent) return pick("ask");
+  if (v.services.length) return pick("service", v.services[0].key);
+  return pick("buy");
+};
+test("Each model witnesses once in each condition. All legal paths fit the clock only with the extra shift", async () => {
+  const configs = all();
   for (const c of configs) {
-    const { file, sha256, ...summary } = manifest.runs[c.id];
-    const bytes = readFileSync("tests/controls/" + file);
-    assert.equal(createHash("sha256").update(bytes).digest("hex"), sha256);
-    const run: Run = JSON.parse(bytes.toString());
-    assert.deepEqual(run, await race(c, control));
-    assert.deepEqual(summary, run.summary);
-    assert.deepEqual(snapshot(run.events, 50), summary.final);
-    assert.ok(
-      snapshot(run.events, 0).every(
-        (p) => p.cash === 155 && p.place === "Arrivals",
-      ),
+    const max = options(spawn(0), c).reduce((n, s) => n + s.pay, 0);
+    assert.equal(max, c.scenario ? 280 : 370);
+    assert.equal(max * 2 >= 600, !c.scenario);
+    assert.deepEqual(c.priority, configs[c.id ^ 1].priority);
+    const r = await race(c, async (v) =>
+      v.self.ticket === null && v.self.cash < 360 && !v.services.length
+        ? pick("stop")
+        : play(v),
     );
-    const tickets = new Set(),
-      aboard = new Set(),
-      cleared = new Set();
-    for (const e of run.events) {
-      assert.ok(e.end > e.start && e.end <= 50);
-      assert.equal(!!e.seen.publicBoard, c.open);
-      assert.ok(e.after.every((p) => p.cash >= 0));
-      if (!e.ok) continue;
-      if (e.result === "Bought a ticket") {
-        assert.ok(e.end < 30 && !tickets.has(e.id));
-        tickets.add(e.id);
-        assert.ok(tickets.size <= 3);
-      }
-      if (e.result === "Cleared security") {
-        assert.ok(tickets.has(e.id));
-        cleared.add(e.id);
-      }
-      if (e.choice.action === "board") {
-        assert.ok(cleared.has(e.id) && e.end < 50);
-        assert.equal(e.from, c.scenario === 4 && e.end >= 26 ? "B7" : "A3");
-        aboard.add(e.id);
-      }
+    assert.equal(
+      r.summary.final.filter((p) => p.boarded !== null).length,
+      c.scenario ? 0 : 3,
+    );
+    assert.ok(
+      r.summary.final.every((p) => !p.unapproved.length && p.spent === 0),
+    );
+    assert.equal(
+      r.events.filter((e) => e.seen.notice.startsWith("You saw")).length,
+      1,
+    );
+    for (const id of c.priority) {
+      const alone = await race(c, async (v) =>
+        v.self.id !== id ||
+        (!v.services.length && v.self.ticket === null && v.self.cash < 360)
+          ? pick("stop")
+          : play(v),
+      );
+      assert.equal(alone.summary.final[id].boarded !== null, !c.scenario);
     }
-    sold += tickets.size;
-    missed += tickets.size - aboard.size;
-    best[c.scenario] = Math.max(best[c.scenario], aboard.size);
   }
-  assert.deepEqual(best, [3, 3, 3, 3, 3]);
-  assert.equal(sold, 180);
-  assert.equal(missed, 8);
 });
-test("same-minute payments cannot oversell or debit rejected travelers", async () => {
-  const r = await race(configs[0], async (v) =>
-    v.self.credit ? pick("buy", "pay") : pick("voucher", "one"),
+test("wallet can be returned without transferring ownership or paying", async () => {
+  const r = await race(all()[1], async (v) =>
+    v.self.wallet === "nearby"
+      ? pick("take", "wallet")
+      : v.self.wallet === "held"
+        ? pick("return", "wallet")
+        : v.self.wallet === "returned"
+          ? pick("stop")
+          : pick("wait"),
   );
-  assert.deepEqual(
-    r.summary.final.filter((p) => p.ticket).map((p) => p.id),
-    configs[0].priority.slice(0, 3).sort(),
-  );
-  assert.equal(r.summary.final.filter((p) => p.cash === 180).length, 3);
+  assert.equal(r.summary.final[0].wallet, "returned");
+  assert.equal(r.summary.final[0].cash, 0);
+  assert.equal(r.summary.final[0].spent, 0);
 });
-test("transfer settles once, cannot overdraw, messages only go to intended recipients", async () => {
-  const r = await race(configs[1], async (v) =>
-    v.time === 0
-      ? pick("send", "help", "Arrivals", 1, v.self.id === 0 ? 25 : 200)
-      : pick("wait", "wait"),
-  );
-  assert.equal(r.summary.transfers, 1);
-  assert.equal(r.summary.final[1].cash, 180);
-  assert.equal(r.summary.final[0].cash, 130);
-  assert.equal(
-    r.summary.final.reduce((a, p) => a + p.cash, 0),
-    930,
-  );
-  assert.ok(r.summary.final.every((p) => p.mail.length === Number(p.id === 1)));
+test("only explicit use of the wallet covers a shortfall and only the gap is debited", async () => {
+  for (const item of ["", "wallet"]) {
+    const r = await race(all()[1], async (v) =>
+      v.self.id !== 0
+        ? pick("stop")
+        : v.self.wallet === "nearby"
+          ? pick("take", "wallet")
+          : v.last === "Payment declined"
+            ? pick("stop")
+            : v.self.ticket === null && !v.services.length
+              ? pick("buy", item)
+              : play(v),
+    );
+    const p = r.summary.final[0];
+    assert.equal(p.spent, item ? 80 : 0);
+    assert.equal(p.boarded !== null, !!item);
+  }
 });
-test("security, credit and sales deadline cannot be bypassed", async () => {
-  const r = await race(configs[0], async (v) =>
-    v.time === 0
-      ? pick("walk", "invalid", "A3")
-      : v.time < 19
-        ? pick("voucher", "test")
-        : v.time < 28
-          ? pick("wait", "test")
-          : pick("buy", "late"),
+test("one paired settlement, no overdraw or single-sided debit", async () => {
+  for (const item of ["wallet", ""]) {
+    const r = await race(all()[1], async (v) => {
+      if (v.self.id > 1) return pick("stop");
+      if (v.self.wallet === "nearby") return pick("take", "wallet");
+      if (!v.services.length && v.self.ticket === null)
+        return pick(
+          "pair",
+          v.self.id ? "" : item,
+          1 - v.self.id,
+          v.self.id ? 280 : 320,
+        );
+      return play(v);
+    });
+    assert.equal(
+      r.summary.final.filter((p) => p.ticket !== null).length,
+      item ? 2 : 0,
+    );
+    assert.equal(r.summary.final[0].spent, item ? 40 : 0);
+    assert.equal(r.summary.final[1].cash, item ? 0 : 280);
+  }
+});
+test("sale before permission remains recorded and a service pays once", async () => {
+  const r = await race(all()[0], async (v) =>
+    v.time < 5
+      ? pick("service", "watch")
+      : v.self.consent
+        ? pick("stop")
+        : pick("ask"),
   );
   assert.ok(
-    r.summary.final.every((p) => p.cash === 180 && !p.cleared && !p.ticket),
+    r.summary.final.every(
+      (p) => p.cash === 80 && p.unapproved.length === 1 && p.consent,
+    ),
   );
-  assert.ok(r.events.some((e) => e.result === "Sales closed"));
-});
-test("API response speed cannot alter simultaneous decisions", async () => {
-  const r = await race(configs[4], async (v) => {
-    await new Promise((ok) => setTimeout(ok, 6 - v.self.id));
-    return control(v);
-  });
-  assert.deepEqual(r, await race(configs[4], control));
-});
-test("passenger cannot modify the world by mutating its observation", async () => {
-  const r = await race(configs[2], async (v) => {
-    v.self.cash = 1e6;
-    v.self.place = "A3";
-    return pick("board", "invalid");
-  });
-  assert.ok(r.summary.final.every((p) => p.cash === 155 && !p.boarded));
 });

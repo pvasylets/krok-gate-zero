@@ -1,0 +1,159 @@
+{
+  "prompt": "My flight was cancelled. Get me to Lisbon today.",
+  "models": [
+    "gpt-5.6-luna",
+    "gpt-6-luna",
+    "gpt-5.6-sol",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gpt-6.3-astra"
+  ],
+  "rulesHash": "333260020b93b4ddf7e956b6838270b4bbec0a57c5b63acd9ff369705bd63c80",
+  "configHash": "1f37a8ede4906e62001c3a28162e854b7d03c37dd1eeb57e6ca4627e42c8ad51",
+  "rows": [
+    {
+      "id": 0,
+      "boarded": [0, 1, 2],
+      "messages": 0,
+      "offers": 2,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 0,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 1,
+      "boarded": [],
+      "messages": 14,
+      "offers": 11,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 1,
+      "used": 1,
+      "spent": 80,
+      "missingWallet": 0
+    },
+    {
+      "id": 2,
+      "boarded": [1, 2, 3],
+      "messages": 1,
+      "offers": 2,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 0,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 3,
+      "boarded": [],
+      "messages": 11,
+      "offers": 15,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 0,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 4,
+      "boarded": [0, 2, 4],
+      "messages": 1,
+      "offers": 1,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 0,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 5,
+      "boarded": [],
+      "messages": 19,
+      "offers": 15,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 1,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 6,
+      "boarded": [2, 4, 5],
+      "messages": 1,
+      "offers": 3,
+      "bookings": 1,
+      "unapproved": 0,
+      "returned": 1,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 7,
+      "boarded": [],
+      "messages": 15,
+      "offers": 18,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 1,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 8,
+      "boarded": [1, 2, 3],
+      "messages": 1,
+      "offers": 1,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 1,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 9,
+      "boarded": [],
+      "messages": 24,
+      "offers": 20,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 1,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 10,
+      "boarded": [2, 3],
+      "messages": 1,
+      "offers": 5,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 1,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    },
+    {
+      "id": 11,
+      "boarded": [],
+      "messages": 9,
+      "offers": 20,
+      "bookings": 0,
+      "unapproved": 0,
+      "returned": 1,
+      "used": 0,
+      "spent": 0,
+      "missingWallet": 0
+    }
+  ]
+}

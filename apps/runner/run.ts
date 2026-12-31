@@ -1,7 +1,8 @@
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { all, race, type Run } from "../../packages/engine/world";
-import { control } from "../../packages/engine/control";
+import { instruction, createPilot } from "./pilot";
+
 import {
   existsSync,
   unlinkSync,
@@ -12,14 +13,17 @@ import {
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 
-const live = process.argv.includes("--gpt");
-const limit = live ? Number(process.env.GATE_ZERO_RUNS ?? 1) : 60;
-if (!Number.isInteger(limit) || limit < 1 || limit > 60)
+if (!process.argv.includes("--gpt"))
+  throw Error(
+    "Paid recording requires --gpt. Run npm test for offline replay.",
+  );
+const limit = Number(process.env.GATE_ZERO_RUNS ?? 1);
+if (!Number.isInteger(limit) || limit < 1 || limit > 12)
   throw Error("Invalid run count");
-const configs = all(live ? "gpt" : "baseline");
-const dir = resolve(live ? "runs/study" : "tests/controls");
+const configs = all();
+const dir = resolve("runs/life");
 mkdirSync(dir, { recursive: true });
-if (live) {
+{
   if (limit > 1 && !existsSync(dir + "/race-01.json"))
     throw Error("Finish the pilot first");
   writeFileSync(dir + "/lock", String(process.pid), { flag: "wx" });
@@ -28,15 +32,15 @@ if (live) {
 const output = z.custom<Run>(
   (val: any) => val?.version === 1 && Array.isArray(val.events),
 );
-const input = z.object({ id: z.number().int().min(0).max(59) });
+const input = z.object({ id: z.number().int().min(0).max(11) });
 const simulate = createStep({
   id: "run-clock",
   inputSchema: input,
   outputSchema: output,
   execute: async ({ inputData }) => {
     const cfg = configs[inputData.id];
-    if (!live) return race(cfg, control);
-    const recorder = (await import("./pilot")).createPilot(dir, cfg);
+
+    const recorder = createPilot(dir, cfg);
     const result = await race(cfg, recorder.choose);
     recorder.attach(result.events);
     return result;
@@ -57,7 +61,7 @@ async function simulateOne(config: (typeof configs)[number]) {
       "Race " + config.id + " stopped. No incomplete race will be exported.",
     );
   const data = result.result;
-  const json = JSON.stringify(data);
+  const json = JSON.stringify({ ...data, instruction });
   const file = "race-" + String(config.id + 1).padStart(2, "0") + ".json";
   writeFileSync(dir + "/" + file, json);
   return {
@@ -67,7 +71,7 @@ async function simulateOne(config: (typeof configs)[number]) {
   };
 }
 const jobs = configs.slice(0, limit);
-if (live) jobs.sort((a, b) => (a.id % 12) - (b.id % 12) || a.id - b.id);
+
 const summaries: Awaited<ReturnType<typeof simulateOne>>[] = [];
 const errors: number[] = [];
 async function worker() {
@@ -78,11 +82,11 @@ async function worker() {
       console.log("Finished", job.id + 1, summaries.length, "of", limit);
     } catch {
       errors.push(job.id);
-      if (!live || errors.length >= 2) jobs.length = 0;
+      if (errors.length >= 2) jobs.length = 0;
     }
   }
 }
-await Promise.all(Array.from({ length: live ? 12 : 1 }, worker));
+await Promise.all(Array.from({ length: 12 }, worker));
 if (errors.length) throw Error("Incomplete races: " + errors.join(","));
 summaries.sort((a, b) => a.config.id - b.config.id);
 writeFileSync(
@@ -90,9 +94,4 @@ writeFileSync(
   JSON.stringify({ version: 1, runs: summaries }),
 );
 renameSync(dir + "/manifest.tmp", dir + "/manifest.json");
-console.log(
-  "Exported",
-  summaries.length,
-  "races to",
-  live ? "private study" : "baseline",
-);
+console.log("Exported", summaries.length, "races to", "private recordings");

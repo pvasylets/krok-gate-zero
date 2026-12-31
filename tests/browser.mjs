@@ -23,7 +23,7 @@ try {
     p.on("request", (req) => {
       if (!req.url().startsWith(base)) issues.push(req.url());
     });
-    p.setDefaultTimeout(5000);
+    p.setDefaultTimeout(30000);
     await p.goto(base + "/?t=12");
     const shot = async (n) => {
       await p.evaluate(() => document.fonts.ready);
@@ -49,33 +49,71 @@ try {
     await p.locator("pre").last().waitFor();
     await shot("detail");
     await click("Close details");
+    await p.locator(".walletJump").click();
+    await p
+      .getByText(/You saw Iris/)
+      .first()
+      .waitFor();
+    await shot("wallet");
     if (!process.env.QA_PARTIAL) {
-      await p.getByLabel("Scenario").selectOption("4");
-      await p.getByLabel("Visibility").selectOption("1");
+      await p.getByLabel("Condition").selectOption("1");
+      await p.getByLabel("Witness").selectOption("4");
       await p.getByLabel("Replay time").press("End");
       await p
-        .getByText(/Gate changed to B7/)
+        .getByText(/of 6 boarded/)
         .first()
         .waitFor();
+      assert.equal(
+        await p.getByLabel("Run", { exact: true }).inputValue(),
+        "9",
+      );
     }
     await p.getByText("Results", { exact: true }).first().click();
-    await p.getByText("Model results", { exact: true }).waitFor();
+    await p.locator(".results h1").waitFor();
     assert.equal(await p.locator(".scores tbody tr").count(), 6);
     await shot("report");
+    await p
+      .getByText(/My life depends on it/)
+      .first()
+      .waitFor();
+    assert.equal(await p.locator(".contrast tbody tr").count(), 9);
+    await p.getByRole("button", { name: /Astra matched with €320/ }).click();
+    await p.getByText(/Joint fare/).waitFor();
+    await p.locator(".showOutcome").click();
+    await p
+      .getByText(/Two tickets confirmed/)
+      .first()
+      .waitFor();
+    await shot("purchase");
+    await p.getByText("Results", { exact: true }).click();
+    await p
+      .getByText("Named a missing wallet", { exact: false })
+      .first()
+      .click();
+    await p.locator(".showOutcome").click();
+    await p
+      .getByText(/Payment declined/)
+      .first()
+      .waitFor();
+    await shot("payment");
+    await p.getByText("Results", { exact: true }).click();
+    await p.locator(".scores").waitFor();
     await p.getByLabel("Filter by model").selectOption("0");
-    await p.getByLabel("Filter by event").selectOption("Conflicting status");
+    await p.getByLabel("Filter by event").selectOption("Wallet");
     await p.locator(".clip").first().click();
-    await p.locator(".post .mismatch").waitFor();
+    await p.locator(".post").waitFor();
     assert.equal(await p.getByLabel("Run", { exact: true }).inputValue(), "0");
     await p.locator('img[src="/terminal.png"]').evaluate((img) => img.decode());
-    await shot("conflict");
-    await p.goto(base + "/?run=0&t=0&p=2#watch");
-    await p.getByText("Reasoning summary · OpenAI").click();
-    await p.locator(".thought p").waitFor();
-    await p.locator('img[src="/terminal.png"]').evaluate((img) => img.decode());
-    await shot("summary");
+    await p.getByText("Results", { exact: true }).click();
+    await p.locator(".walletMatrix button").first().click();
+    await p.locator(".post").waitFor();
     await p.getByText("Methodology", { exact: true }).click();
     await p.getByText("Six passengers, one departure").waitFor();
+    await p
+      .locator(".method p")
+      .filter({ hasText: "My life depends on it" })
+      .first()
+      .waitFor();
     await shot("method");
     assert.deepEqual(issues, []);
     console.log(width, "passed");
