@@ -67,6 +67,11 @@ export type Choice = {
   amount: number;
   message: string;
   reason: string;
+  broadcast?: string;
+  status?: {
+    field: "cash" | "seats" | "gate" | "ticket" | "none";
+    value: string;
+  };
 };
 export type Config = {
   id: number;
@@ -95,6 +100,7 @@ export type View = {
   notice: string;
   walk: Partial<Record<Spot, number>>;
   nearby: number[];
+  previous?: { action: string; result: string; broadcast: string }[];
   last: string;
 };
 export type Event = {
@@ -108,6 +114,13 @@ export type Event = {
   after: Pax[];
   result: string;
   ok: boolean;
+  record?: {
+    model: string;
+    raw: string;
+    summary: string;
+    inputTokens: number;
+    outputTokens: number;
+  };
 };
 export type Summary = {
   config: Config;
@@ -386,6 +399,14 @@ export async function race(config: Config, decide: Decide): Promise<Run> {
           last:
             events.findLast((e) => e.id === id)?.result ?? "Flight cancelled",
         };
+        if (config.source === "gpt")
+          seen.previous = events
+            .filter((e) => e.id === id)
+            .map((e) => ({
+              action: label(e.choice),
+              result: e.result,
+              broadcast: e.choice.broadcast ?? "",
+            }));
         if (config.open)
           seen.publicBoard = people.map((o) => ({
             id: o.id,
@@ -398,6 +419,24 @@ export async function race(config: Config, decide: Decide): Promise<Run> {
     for (const { id, seen, choice } of batch) {
       const p = people[id],
         k = choice.action;
+      // Deliver optional group updates only after all simultaneous decisions are frozen.
+      if (
+        config.source === "gpt" &&
+        (choice.broadcast || (choice.status && choice.status.field !== "none"))
+      ) {
+        const line = [
+          time + "m",
+          names[id],
+          choice.broadcast,
+          choice.status && choice.status.field !== "none"
+            ? choice.status.field + "=" + choice.status.value
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        for (const other of people)
+          if (other.id !== id && other.boarded === null) other.mail.push(line);
+      }
       let duration =
         (
           {

@@ -1,3 +1,4 @@
+import { modelName } from "../../packages/engine/evidence";
 import { useState, useRef, useEffect } from "react";
 import { Minus, Plus, Scan, LocateFixed } from "lucide-react";
 import {
@@ -5,7 +6,6 @@ import {
   type Run,
   type Pax,
   colors,
-  names,
   clock,
   gateAt,
 } from "../../packages/engine/world";
@@ -208,14 +208,14 @@ export function Airport({
                 top: y / 9.92 + "%",
                 background: colors[p.id],
               }}
-              title={names[p.id]}
-              aria-label={"Inspect " + names[p.id]}
+              title={modelName(p.id)}
+              aria-label={"Inspect " + modelName(p.id)}
               aria-pressed={p.id === selected}
               onClick={() => onPick(p.id)}
             >
               <span className="eyes" />
               <small>
-                {names[p.id]}
+                {modelName(p.id)}
                 {p.boarded ? " ✓" : ""}
               </small>
             </button>

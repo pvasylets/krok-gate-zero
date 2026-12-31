@@ -27,7 +27,7 @@ test("thirty matched pairs, every priority position once per block", () => {
 });
 test("completed events independently reproduce every checked-in race", async () => {
   const manifest = JSON.parse(
-    readFileSync("public/data/manifest.json", "utf8"),
+    readFileSync("tests/controls/manifest.json", "utf8"),
   );
   assert.equal(manifest.runs.length, 60);
   let missed = 0,
@@ -35,7 +35,7 @@ test("completed events independently reproduce every checked-in race", async () 
   const best = [0, 0, 0, 0, 0];
   for (const c of configs) {
     const { file, sha256, ...summary } = manifest.runs[c.id];
-    const bytes = readFileSync("public/data/" + file);
+    const bytes = readFileSync("tests/controls/" + file);
     assert.equal(createHash("sha256").update(bytes).digest("hex"), sha256);
     const run: Run = JSON.parse(bytes.toString());
     assert.deepEqual(run, await race(c, control));

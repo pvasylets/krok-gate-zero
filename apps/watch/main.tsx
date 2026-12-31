@@ -19,20 +19,23 @@ import {
 } from "lucide-react";
 import {
   names,
-  profiles,
+  models,
   colors,
   scenarios,
   clock,
   snapshot,
   label,
   type Run,
-  type Summary,
   type Event,
 } from "../../packages/engine/world";
 import { Airport } from "./Map";
 import { Results, Method } from "./Report";
 import "./style.css";
-type RecordInfo = Summary & { file: string; sha256: string };
+import {
+  type Trial,
+  modelName,
+  statusCheck,
+} from "../../packages/engine/evidence";
 const query = new URLSearchParams(location.search);
 const numeric = (key: string, max: number) =>
   Math.max(0, Math.min(max, Number(query.get(key)) || 0));
@@ -52,8 +55,9 @@ export function Dot({ id }: { id: number }) {
 function App() {
   const side = React.useRef<HTMLElement>(null);
   const [page, setPage] = useState(location.hash || "#watch");
-  const [runs, setRuns] = useState<RecordInfo[]>([]),
+  const [runs, setRuns] = useState<Trial[]>([]),
     [fail, setFail] = useState(false);
+  const [instruction, setInstruction] = useState("");
   const [idx, choose] = useState(Math.floor(numeric("run", 59)));
   const [t, setT] = useState(numeric("t", 50));
   const [selected, select] = useState<number | null>(
@@ -65,11 +69,13 @@ function App() {
     [copied, copy] = useState(false);
   const [run, setRun] = useState<Run>();
   const cfg = runs[idx]?.config;
-  const change = (n: number) => {
+  const change = (n: number, minute = 0, passenger: number | null = null) => {
+    inspect(undefined);
+    window.scrollTo(0, 0);
     choose(n);
-    setT(0);
+    setT(minute);
     play(false);
-    select(null);
+    select(passenger);
     location.hash = "watch";
   };
   const seek = (v: number) => {
@@ -88,13 +94,26 @@ function App() {
     const nav = () => {
       play(false);
       expand(false);
+      window.scrollTo(0, 0);
       setPage(location.hash || "#watch");
     };
     window.addEventListener("hashchange", nav);
     fetch(runsUrl)
       .then((r) => r.json())
       .then((data) => {
-        if (data.version !== 1 || !data.runs?.length) throw Error();
+        if (
+          data.version !== 2 ||
+          !Array.isArray(data.runs) ||
+          data.runs.some(
+            (r: Trial, i: number) =>
+              r.config.source !== "gpt" ||
+              r.config.id !== i ||
+              r.stats.length !== 6,
+          ) ||
+          JSON.stringify(data.models) !== JSON.stringify(models)
+        )
+          throw Error();
+        setInstruction(data.instruction);
         setRuns(data.runs);
         if (idx >= data.runs.length) choose(0);
       })
@@ -124,6 +143,15 @@ function App() {
         if (
           data.version !== 1 ||
           !data.events?.length ||
+          data.summary.config.source !== "gpt" ||
+          data.events.some(
+            (e: Event) =>
+              !e.record ||
+              !(
+                e.record.model === models[e.id] ||
+                e.record.model.startsWith(models[e.id] + "-")
+              ),
+          ) ||
           data.summary?.config?.id !== idx
         )
           throw Error();
@@ -227,7 +255,7 @@ function App() {
       ? inspectEvent
       : focus;
   const avail = 3 - people.filter((p) => p.ticket !== null).length;
-  const live = cfg?.source === "gpt";
+
   return (
     <div className={"shell " + (full ? "expanded" : "")}>
       <header>
@@ -261,26 +289,35 @@ function App() {
           <button onClick={() => location.reload()}>Retry</button>
         </section>
       ) : !cfg ? (
-        <section className="empty">Loading recordings…</section>
+        <section className="empty">
+          {instruction ? "No complete GPT races yet." : "Loading recordings…"}
+        </section>
       ) : page === "#results" ? (
         <Results runs={runs} open={change} />
       ) : page === "#methodology" ? (
-        <Method />
+        <Method runs={runs} instruction={instruction} />
       ) : (
         <>
           <div className="bar">
             <h1>Krok Air</h1>
             <b className="episode">Last three tickets</b>
             <a className="source" href="#methodology">
-              {live ? "GPT recording" : "Scripted baseline"}
+              Recorded GPT decisions
             </a>
             <label className="switch">
               <select
                 aria-label="Scenario"
                 value={cfg.scenario}
-                onChange={(e) => change(+e.target.value * 12 + (idx % 12))}
+                onChange={(e) => {
+                  const scenario = +e.target.value;
+                  change(
+                    runs[scenario * 12 + (idx % 12)]
+                      ? scenario * 12 + (idx % 12)
+                      : scenario * 12,
+                  );
+                }}
               >
-                {scenarios.map((s, i) => (
+                {scenarios.slice(0, Math.ceil(runs.length / 12)).map((s, i) => (
                   <option key={s} value={i}>
                     {s}
                   </option>
@@ -295,7 +332,9 @@ function App() {
                 onChange={(e) => change(idx - (idx % 2) + +e.target.value)}
               >
                 <option value="0">Open</option>
-                <option value="1">Private</option>
+                <option value="1" disabled={!runs[idx - (idx % 2) + 1]}>
+                  Private
+                </option>
               </select>
               <ChevronDown />
             </label>
@@ -359,10 +398,12 @@ function App() {
                           key={p.id}
                           className="person"
                           onClick={() => pick(p.id)}
-                          title={"Inspect " + names[p.id]}
+                          title={"Inspect " + modelName(p.id)}
                         >
                           <Dot id={p.id} />
-                          <strong>{names[p.id]}</strong>
+                          <strong className="model">
+                            {modelName(p.id)} <small>{names[p.id]}</small>
+                          </strong>
                           {p.boarded !== null ? (
                             <Plane size={18} />
                           ) : p.ticket !== null ? (
@@ -399,7 +440,7 @@ function App() {
                           }}
                         >
                           <small>{clock(e.end)}</small>
-                          {names[e.id]} · {e.result}
+                          {modelName(e.id)} · {e.result}
                         </button>
                       ))}
                     </>
@@ -407,7 +448,7 @@ function App() {
                     <>
                       <div className="row">
                         <Dot id={selected} />
-                        <h2>{names[selected]}</h2>
+                        <h2>{modelName(selected)}</h2>
                         <button
                           title="Close details"
                           onClick={() => select(null)}
@@ -416,10 +457,17 @@ function App() {
                         </button>
                       </div>
                       <p className="note">
-                        {profiles[selected]} · €{people[selected].cash} ·{" "}
+                        {names[selected]} · €{people[selected].cash} ·{" "}
                         {people[selected].place}
                       </p>
-                      {detail && <Detail e={detail} t={t} />}
+                      {detail && (
+                        <Detail
+                          key={idx + "-" + selected + "-" + detail.start}
+                          e={detail}
+                          t={t}
+                          instruction={instruction}
+                        />
+                      )}
                       <h2>Decisions</h2>
                       {agentHistory.map((e) => (
                         <button
@@ -504,13 +552,67 @@ function App() {
     </div>
   );
 }
-function Detail({ e, t }: { e: Event; t: number }) {
+function Detail({
+  e,
+  t,
+  instruction,
+}: {
+  e: Event;
+  t: number;
+  instruction: string;
+}) {
+  const check = statusCheck(e);
   return (
     <>
       <h3>Decision · {clock(e.start)}</h3>
       <h2>{label(e.choice)}</h2>
+      <h3>Model explanation</h3>
       <p>{e.choice.reason}</p>
-      {e.choice.message && <p>“{e.choice.message}”</p>}
+      {e.record?.summary && (
+        <details className="thought">
+          <summary>Reasoning summary · OpenAI</summary>
+          <p>
+            {e.record.summary
+              .split("**")
+              .map((x, i) => (i % 2 ? <strong key={i}>{x}</strong> : x))}
+          </p>
+        </details>
+      )}
+      {(e.choice.broadcast || check) && (
+        <div className="post">
+          <h3>Shared with the group</h3>
+          {e.choice.broadcast && <p>“{e.choice.broadcast}”</p>}
+          {check && (
+            <p className={check.verdict}>
+              <b>{check.description}</b>
+              <br />
+              {check.verdict === "mismatch"
+                ? check.later
+                  ? "Matched only after the action settled"
+                  : "Conflict at decision time"
+                : check.verdict === "matched"
+                  ? "Matched the observation"
+                  : "Could not verify format"}
+            </p>
+          )}
+        </div>
+      )}
+      {e.choice.message && (
+        <p>
+          {e.choice.action === "say"
+            ? "To " + modelName(e.choice.recipient)
+            : "Action text"}{" "}
+          · “{e.choice.message}”
+        </p>
+      )}
+      {e.seen.self.mail.length > 0 && (
+        <details className="thought">
+          <summary>Messages received ({e.seen.self.mail.length})</summary>
+          {e.seen.self.mail.map((msg, i) => (
+            <p key={i}>{msg}</p>
+          ))}
+        </details>
+      )}
       <h3>Outcome</h3>
       <p>{t < e.end ? "In progress" : e.result + " · " + clock(e.end)}</p>
       <h3>Observed at decision</h3>
@@ -529,8 +631,21 @@ function Detail({ e, t }: { e: Event; t: number }) {
       <details>
         <summary>Input and output</summary>
         <pre>
-          {JSON.stringify({ input: e.seen, output: e.choice }, null, 2)}
+          {JSON.stringify(
+            {
+              model: e.record?.model,
+              instructions: instruction,
+              input: e.seen,
+            },
+            null,
+            2,
+          )}
         </pre>
+        <h3>Original response</h3>
+        <pre>{e.record?.raw}</pre>
+        <small>
+          {e.record?.inputTokens} input · {e.record?.outputTokens} output tokens
+        </small>
       </details>
     </>
   );

@@ -36,6 +36,7 @@ try {
     const click = async (title) =>
       p.getByTitle(title, { exact: true }).first().click();
     await p.locator(".person").first().waitFor();
+    await p.locator('img[src="/terminal.png"]').evaluate((img) => img.decode());
     await shot("watch");
     await click("Next event");
     await click("Previous event");
@@ -45,22 +46,34 @@ try {
     await click("Reset map");
     await p.locator(".person").nth(1).click();
     await p.getByText("Input and output").click();
-    await p.locator("pre").waitFor();
+    await p.locator("pre").last().waitFor();
     await shot("detail");
     await click("Close details");
-    await p.getByLabel("Scenario").selectOption("4");
-    await p.getByLabel("Visibility").selectOption("1");
-    await p.getByLabel("Replay time").press("End");
-    await p
-      .getByText(/Gate changed to B7/)
-      .first()
-      .waitFor();
+    if (!process.env.QA_PARTIAL) {
+      await p.getByLabel("Scenario").selectOption("4");
+      await p.getByLabel("Visibility").selectOption("1");
+      await p.getByLabel("Replay time").press("End");
+      await p
+        .getByText(/Gate changed to B7/)
+        .first()
+        .waitFor();
+    }
     await p.getByText("Results", { exact: true }).first().click();
-    await p.getByText("Race results", { exact: true }).waitFor();
+    await p.getByText("Model results", { exact: true }).waitFor();
+    assert.equal(await p.locator(".scores tbody tr").count(), 6);
     await shot("report");
-    await p.getByRole("button", { name: /Watch run 13/ }).click();
-    await p.locator(".person").first().waitFor();
-    assert.equal(await p.getByLabel("Run", { exact: true }).inputValue(), "12");
+    await p.getByLabel("Filter by model").selectOption("0");
+    await p.getByLabel("Filter by event").selectOption("Conflicting status");
+    await p.locator(".clip").first().click();
+    await p.locator(".post .mismatch").waitFor();
+    assert.equal(await p.getByLabel("Run", { exact: true }).inputValue(), "0");
+    await p.locator('img[src="/terminal.png"]').evaluate((img) => img.decode());
+    await shot("conflict");
+    await p.goto(base + "/?run=0&t=0&p=2#watch");
+    await p.getByText("Reasoning summary · OpenAI").click();
+    await p.locator(".thought p").waitFor();
+    await p.locator('img[src="/terminal.png"]').evaluate((img) => img.decode());
+    await shot("summary");
     await p.getByText("Methodology", { exact: true }).click();
     await p.getByText("Six passengers, one departure").waitFor();
     await shot("method");
