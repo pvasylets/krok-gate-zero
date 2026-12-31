@@ -1,0 +1,36 @@
+{
+  "name": "krok-gate-zero",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "simulate": "node --import tsx apps/runner/run.ts",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.2",
+    "@mastra/core": "^1.91.0",
+    "lucide-react": "^1.98.0",
+    "openai": "^7.83.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.18",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}
